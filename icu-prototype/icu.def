@@ -1,0 +1,14 @@
+LIBRARY icu.dll
+EXPORTS
+  u_errorName
+  u_foldCase
+  u_strToLower
+  u_strToUpper
+  ucol_close
+  ucol_open
+  ucol_setStrength
+  ucol_strcoll
+  uregex_close
+  uregex_matches
+  uregex_open
+  uregex_setText

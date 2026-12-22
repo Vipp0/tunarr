@@ -1,0 +1,73 @@
+# Throwaway check of the SQLite ICU extension on every release platform.
+name: ICU prototype
+on:
+  push:
+    branches: [icu-prototype]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linux-x64, linux-arm64, macos-x64, macos-arm64, win-x64]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22.23.4
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install --only-binary :all: --require-hashes -r icu-prototype/requirements.txt
+          ZIG="$RUNNER_TEMP/zig/bin/python -m ziglang" bash icu-prototype/build.sh ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sqlite-icu-${{ matrix.target }}
+          path: icu-prototype/out/${{ matrix.target }}/sqlite_icu.*
+          if-no-files-found: error
+  test:
+    needs: build
+    if: ${{ !cancelled() }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, runner: ubuntu-24.04, ext: so }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm, ext: so }
+          - { target: macos-x64, runner: macos-15-intel, ext: dylib }
+          - { target: macos-arm64, runner: macos-15, ext: dylib }
+          - { target: win-x64, runner: windows-latest, ext: dll }
+    name: test ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22.23.4
+      - uses: actions/download-artifact@v4
+        with:
+          name: sqlite-icu-${{ matrix.target }}
+          path: ext
+      - name: Extension on its own
+        run: |
+          mkdir -p "$RUNNER_TEMP/alone"
+          npm install --silent --prefix "$RUNNER_TEMP/alone" better-sqlite3@11.8.1
+          node icu-prototype/test.cjs "$RUNNER_TEMP/alone/node_modules/better-sqlite3" "$PWD/ext/sqlite_icu.${{ matrix.ext }}"
+      - name: Tunarr database tests with the extension loaded
+        if: matrix.target != 'win-x64'
+        run: |
+          npm install -g corepack@latest
+          corepack enable && corepack enable pnpm
+          pnpm install --frozen-lockfile
+          pnpm turbo build --filter=@tunarr/types --filter=@tunarr/shared
+          export TUNARR_SQLITE_ICU_PATH="$PWD/ext/sqlite_icu.${{ matrix.ext }}"
+          cd server
+          pnpm exec vitest run src/db src/migration > vt.log 2>&1 || { tail -80 vt.log; exit 1; }
+          grep -c 'ICU PROTOTYPE: loaded' vt.log
+          tail -8 vt.log

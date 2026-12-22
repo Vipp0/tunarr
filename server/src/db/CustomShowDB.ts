@@ -15,7 +15,7 @@ import { v4 } from 'uuid';
 import { GenericBadRequestError } from '../types/errors.ts';
 import { InjectLogger } from '../util/inject.ts';
 import type { Logger } from '../util/logging/LoggerFactory.ts';
-import { sortByName } from '../util/nameSort.ts';
+import { byName } from './icuCollation.ts';
 import type { BasicProgramRepository } from './program/BasicProgramRepository.ts';
 import { CustomShow, type NewCustomShow } from './schema/CustomShow.ts';
 import {
@@ -279,7 +279,8 @@ export class CustomShowDB {
         CustomShowContent,
         eq(CustomShow.uuid, CustomShowContent.customShowUuid),
       )
-      .groupBy(CustomShow.uuid);
+      .groupBy(CustomShow.uuid)
+      .orderBy(byName(CustomShow.name));
 
     const shows = showsAndContentCount.map(
       ({ customShow, totalDuration, contentCount, schedulableCount }) => ({
@@ -301,7 +302,7 @@ export class CustomShowDB {
     );
 
     // The query returns groups in uuid order, which looks random.
-    return sortByName(shows);
+    return shows;
   }
 
   async getSyncedShows() {
