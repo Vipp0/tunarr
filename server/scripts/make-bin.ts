@@ -250,6 +250,15 @@ for (const arch of args.target) {
 
       console.info(`Copied binary to bin/${execName}`);
 
+      // Prototype: the prebuilt extension for this target sits in ./icu-ext.
+      const icuExtension = match(nodePlatform)
+        .with('win32', () => 'dll')
+        .with('darwin', () => 'dylib')
+        .otherwise(() => 'so');
+      const icuPath = `./bin/sqlite_icu-${arch}.${icuExtension}`;
+      await fs.cp(`./icu-ext/sqlite_icu.${icuExtension}`, icuPath);
+      console.info(`Copied SQLite ICU extension to ${icuPath}`);
+
       if (args.outputArchives) {
         console.info('Creating release archive');
 
@@ -273,6 +282,7 @@ for (const arch of args.target) {
           meilisearch: `./bin/meilisearch-${arch}`,
           etvNext: etvNext.binaryPath,
           etvNextCompanions: etvNext.companionPaths,
+          sqliteIcu: icuPath,
         });
         for (const { source, name } of entries) {
           archive.file(source, { name });

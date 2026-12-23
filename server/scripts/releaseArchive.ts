@@ -10,6 +10,7 @@ export type ReleaseArchiveFiles = {
   meilisearch: string;
   etvNext: string;
   etvNextCompanions: string[];
+  sqliteIcu?: string;
 };
 
 /**
@@ -29,6 +30,14 @@ export function releaseArchiveEntries(
     { source: files.tunarr, name: inFolder(`tunarr${exe}`) },
     { source: files.meilisearch, name: inFolder(`meilisearch${exe}`) },
     { source: files.etvNext, name: inFolder(`ersatztv-channel${exe}`) },
+    ...(files.sqliteIcu
+      ? [
+          {
+            source: files.sqliteIcu,
+            name: inFolder(`sqlite_icu${path.extname(files.sqliteIcu)}`),
+          },
+        ]
+      : []),
     ...files.etvNextCompanions.map((source) => ({
       source,
       name: inFolder(path.basename(source)),

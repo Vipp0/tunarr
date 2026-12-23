@@ -1,46 +1,79 @@
-# Throwaway check of the SQLite ICU extension on every release platform.
-name: ICU prototype
+# Throwaway check of the SQLite ICU extension inside real packages and Docker.
+# Nothing is published. Mac jobs have no `needs`, so they queue first.
+name: ICU prototype (packages)
 on:
   push:
-    branches: [icu-prototype]
+    branches: [icu-prototype-package]
 permissions:
   contents: read
+  actions: read
+env:
+  # Run on this fork that built and tested the extension for every platform.
+  EXT_RUN: "51110263553"
+  GH_TOKEN: ${{ github.token }}
 jobs:
-  build:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+  mac:
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        target: [linux-x64, linux-arm64, macos-x64, macos-arm64, win-x64]
+        include:
+          - { runner: macos-26, target: macos-arm64 }
+          - { runner: macos-15, target: macos-arm64 }
+          - { runner: macos-15-intel, target: macos-x64 }
+    name: mac ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
         with:
           node-version: 22.23.4
-      - run: |
-          python3 -m venv "$RUNNER_TEMP/zig"
-          "$RUNNER_TEMP/zig/bin/pip" install --only-binary :all: --require-hashes -r icu-prototype/requirements.txt
-          ZIG="$RUNNER_TEMP/zig/bin/python -m ziglang" bash icu-prototype/build.sh ${{ matrix.target }}
+      - run: bash icu-prototype/package.sh ${{ matrix.target }}
+      - name: Run the package
+        run: |
+          mkdir pkg && tar xzf server/bin/tunarr-*.tar.gz -C pkg
+          node icu-prototype/pkgtest.cjs dir pkg/*
+      - name: Run it again with an ad-hoc signature and hardened runtime
+        run: |
+          D=$(echo pkg/*)
+          for f in sqlite_icu.dylib meilisearch tunarr; do
+            codesign --force --options=runtime --entitlements macos/Tunarr/Tunarr/Tunarr.entitlements --sign - "$D/$f"
+          done
+          codesign -dv "$D/tunarr" 2>&1 | grep -i flags
+          node icu-prototype/pkgtest.cjs dir "$D"
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linux-x64, linux-arm64, win-x64]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22.23.4
+      - run: bash icu-prototype/package.sh ${{ matrix.target }}
       - uses: actions/upload-artifact@v4
         with:
-          name: sqlite-icu-${{ matrix.target }}
-          path: icu-prototype/out/${{ matrix.target }}/sqlite_icu.*
+          name: package-${{ matrix.target }}
+          path: |
+            server/bin/tunarr-*.tar.gz
+            server/bin/tunarr-*.zip
+          retention-days: 7
           if-no-files-found: error
-  test:
-    needs: build
+  run:
+    needs: package
     if: ${{ !cancelled() }}
-    timeout-minutes: 30
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { target: linux-x64, runner: ubuntu-24.04, ext: so }
-          - { target: linux-arm64, runner: ubuntu-24.04-arm, ext: so }
-          - { target: macos-x64, runner: macos-15-intel, ext: dylib }
-          - { target: macos-arm64, runner: macos-15, ext: dylib }
-          - { target: win-x64, runner: windows-latest, ext: dll }
-    name: test ${{ matrix.target }}
+          - { target: linux-x64, runner: ubuntu-24.04 }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
+          - { target: win-x64, runner: windows-latest }
+    name: run ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
@@ -52,22 +85,36 @@ jobs:
           node-version: 22.23.4
       - uses: actions/download-artifact@v4
         with:
-          name: sqlite-icu-${{ matrix.target }}
-          path: ext
-      - name: Extension on its own
+          name: package-${{ matrix.target }}
+          path: dl
+      - run: |
+          mkdir pkg
+          if ls dl/*.zip >/dev/null 2>&1; then unzip -q dl/*.zip -d pkg; else tar xzf dl/*.tar.gz -C pkg; fi
+          node icu-prototype/pkgtest.cjs dir pkg/*
+  docker:
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, runner: ubuntu-24.04 }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
+    name: docker ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22.23.4
+      - name: Build the image locally
         run: |
-          mkdir -p "$RUNNER_TEMP/alone"
-          npm install --silent --prefix "$RUNNER_TEMP/alone" better-sqlite3@11.8.1
-          node icu-prototype/test.cjs "$RUNNER_TEMP/alone/node_modules/better-sqlite3" "$PWD/ext/sqlite_icu.${{ matrix.ext }}"
-      - name: Tunarr database tests with the extension loaded
-        if: matrix.target != 'win-x64'
+          gh run download "$EXT_RUN" --repo "$GITHUB_REPOSITORY" -n "sqlite-icu-${{ matrix.target }}" -D server/icu-ext
+          docker build --target full-stack --build-arg exec_target=${{ matrix.target }} --build-arg is_edge_build=false --build-arg tunarr_version=icu-prototype --build-arg tunarr_build=icu -t tunarr-icu .
+      - name: Run it
         run: |
-          npm install -g corepack@latest
-          corepack enable && corepack enable pnpm
-          pnpm install --frozen-lockfile
-          pnpm turbo build --filter=@tunarr/types --filter=@tunarr/shared
-          export TUNARR_SQLITE_ICU_PATH="$PWD/ext/sqlite_icu.${{ matrix.ext }}"
-          cd server
-          pnpm exec vitest run src/db src/migration > vt.log 2>&1 || { tail -80 vt.log; exit 1; }
-          grep -c 'ICU PROTOTYPE: loaded' vt.log
-          tail -8 vt.log
+          docker run -d --name t -p 18000:8000 tunarr-icu
+          node icu-prototype/pkgtest.cjs url http://127.0.0.1:18000 || { docker logs t | tail -60; exit 1; }
+          sleep 15
+          docker logs t > docker.log 2>&1
+          sed 's/\x1b\[[0-9;]*m//g' docker.log | grep -oE 'ICU PROTOTYPE: [^{]*|Worker [0-9]+ ready|failed to start all.*' | sort | uniq -c
+          grep -q 'ICU PROTOTYPE: loaded' <(sed 's/\x1b\[[0-9;]*m//g' docker.log)

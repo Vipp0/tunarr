@@ -71,8 +71,7 @@ class Connection {
     this.sqlite.pragma('cache_size = 10000');
     this.sqlite.pragma('mmap_size = 268435456');
     this.sqlite.pragma('foreign_keys = ON');
-    const icuError = loadIcuCollation(this.sqlite);
-    this.logger.info('ICU PROTOTYPE: %s', icuError ?? 'loaded');
+    this.logger.info('ICU PROTOTYPE: %s', loadIcuCollation(this.sqlite));
 
     this.kysely = new Kysely<DB>({
       dialect: new SqliteDialect({
