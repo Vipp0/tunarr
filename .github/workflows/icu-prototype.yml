@@ -4,6 +4,7 @@ name: ICU prototype (packages)
 on:
   push:
     branches: [icu-prototype-package]
+    paths: [server/**, icu-prototype/**]
 permissions:
   contents: read
   actions: read
@@ -91,7 +92,7 @@ jobs:
           path: dl
       - run: |
           mkdir pkg
-          if ls dl/*.zip >/dev/null 2>&1; then unzip -q dl/*.zip -d pkg; else tar xzf dl/*.tar.gz -C pkg; fi
+          if ls dl/*.zip >/dev/null 2>&1; then 7z x -y -opkg dl/*.zip > /dev/null; else tar xzf dl/*.tar.gz -C pkg; fi
           node icu-prototype/pkgtest.cjs dir pkg/*
   docker:
     timeout-minutes: 60
