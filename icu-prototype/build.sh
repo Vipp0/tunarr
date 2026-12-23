@@ -10,8 +10,8 @@ N=$1
 case $N in
   linux-x64) T=x86_64-linux-gnu.2.28 X=so ;;
   linux-arm64) T=aarch64-linux-gnu.2.28 X=so ;;
-  macos-x64) T=x86_64-macos X=dylib ;;
-  macos-arm64) T=aarch64-macos X=dylib ;;
+  macos-x64) T=x86_64-macos.13.5 X=dylib ;;
+  macos-arm64) T=aarch64-macos.13.5 X=dylib ;;
   win-x64) T=x86_64-windows-gnu X=dll ;;
   *) echo "unknown target $N" >&2; exit 1 ;;
 esac

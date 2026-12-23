@@ -2,7 +2,8 @@
 # Builds the release archive for <target> the way build-and-release-binary.yml does.
 set -euo pipefail
 TARGET=$1
-gh run download "$EXT_RUN" --repo "$GITHUB_REPOSITORY" -n "sqlite-icu-$TARGET" -D server/icu-ext
+# A workflow that built its own extension has already put it in place.
+[ -d server/icu-ext ] || gh run download "$EXT_RUN" --repo "$GITHUB_REPOSITORY" -n "sqlite-icu-$TARGET" -D server/icu-ext
 npm install -g corepack@latest
 corepack enable && corepack enable pnpm
 pnpm install --frozen-lockfile

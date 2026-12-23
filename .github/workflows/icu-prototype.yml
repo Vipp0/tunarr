@@ -4,7 +4,7 @@ name: ICU prototype (packages)
 on:
   push:
     branches: [icu-prototype-package]
-    paths: [server/**, icu-prototype/**]
+    paths: [server/**]
 permissions:
   contents: read
   actions: read
