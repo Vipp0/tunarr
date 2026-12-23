@@ -22,4 +22,5 @@ popd || exit
 cp -a "$REPO_ROOT/server/bin/$BINARY_NAME" "$APP_NAME/Contents/MacOS/tunarr-macos"
 file "$REPO_ROOT/server/bin/meilisearch-$3"
 cp -a "$REPO_ROOT/server/bin/meilisearch-$3" "$APP_NAME/Contents/MacOS/meilisearch"
+cp -a "$REPO_ROOT/server/bin/sqlite_icu-$3.dylib" "$APP_NAME/Contents/MacOS/sqlite_icu.dylib"
 chmod +x "$APP_NAME/Contents/MacOS/tunarr-macos" "$APP_NAME/Contents/MacOS/meilisearch"
