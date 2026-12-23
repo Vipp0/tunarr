@@ -1,8 +1,8 @@
 # Throwaway check of the SQLite ICU extension on every release platform.
-name: ICU prototype
+name: ICU prototype (Apple silicon)
 on:
   push:
-    branches: [icu-prototype]
+    branches: [icu-prototype-mac]
 permissions:
   contents: read
 jobs:
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [linux-x64, linux-arm64, macos-x64, macos-arm64, win-x64]
+        target: [macos-arm64]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
@@ -35,12 +35,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: linux-x64, runner: ubuntu-24.04, ext: so }
-          - { target: linux-arm64, runner: ubuntu-24.04-arm, ext: so }
-          - { target: macos-x64, runner: macos-15-intel, ext: dylib }
+          - { target: macos-arm64, runner: macos-14, ext: dylib }
           - { target: macos-arm64, runner: macos-15, ext: dylib }
-          - { target: win-x64, runner: windows-latest, ext: dll }
-    name: test ${{ matrix.target }}
+          - { target: macos-arm64, runner: macos-26, ext: dylib }
+    name: test ${{ matrix.runner }}
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
